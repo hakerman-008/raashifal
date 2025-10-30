@@ -1,0 +1,151 @@
+const axios = require('axios');
+const { createCanvas, loadImage, registerFont } = require('canvas');
+const fs = require('fs');
+const path = require('path');
+
+const fontUrl = 'https://drive.google.com/uc?export=download&id=1yzSCCWCY7H_f3DShqQdMoPiISwgj2n2G';
+const fontPath = path.join(__dirname, 'customFont.ttf');
+
+
+async function downloadFontIfNeeded() {
+    if (!fs.existsSync(fontPath)) {
+        const response = await axios({
+            url: fontUrl,
+            method: 'GET',
+            responseType: 'arraybuffer'
+        });
+        fs.writeFileSync(fontPath, response.data);
+    }
+    registerFont(fontPath, { family: 'customFont' });
+}
+
+module.exports = {
+    config: {
+        name: "rashifal",
+        aliases: [],
+        version: "1.0",
+        author: "vex_kshitiz",
+        shortDescription: "rashifal",
+        longDescription: "rashifal.",
+        category: "fun",
+        guide: "{p} rashifal"
+    },
+
+    onStart: async function ({ event, message, usersData }) {
+        try {
+            const response = await axios.get('https://horoscope-zeta.vercel.app/rashifal');
+            const rashifals = response.data.rashifals;
+
+            let replyMessage = 'Choose your rashifal:\n';
+            rashifals.forEach((rashi, index) => {
+                replyMessage += `${index + 1}. ${rashi.sign}\n`;
+            });
+
+            const sentMessage = await message.reply(replyMessage);
+            global.GoatBot.onReply.set(sentMessage.messageID, {
+                commandName: "rashifal",
+                uid: event.senderID,
+                rashifals: rashifals
+            });
+        } catch (error) {
+            console.error('Error fetching rashifal:', error);
+            message.reply("Could not fetch rashifal.");
+        }
+    },
+
+    onReply: async function ({ api, message, event }) {
+        const replyData = global.GoatBot.onReply.get(event.messageReply.messageID);
+        
+        if (!replyData || replyData.commandName !== "rashifal") return;
+
+        const { rashifals } = replyData;
+        const index = parseInt(event.body) - 1;
+
+        if (index >= 0 && index < rashifals.length) {
+            const { sign, description } = rashifals[index];
+            const signImageUrl = getSignImageUrl(sign);
+            const canvas = await createRashifalCanvas(sign, description, signImageUrl);
+
+            const outputPath = path.join(__dirname, 'rashifal-output.png');
+            const out = fs.createWriteStream(outputPath);
+            const stream = canvas.createPNGStream();
+            stream.pipe(out);
+            out.on('finish', () => {
+                message.reply({
+                    body: '',
+                    attachment: fs.createReadStream(outputPath)
+                }, () => fs.unlinkSync(outputPath));
+            });
+
+            global.GoatBot.onReply.set(event.messageID, {
+                commandName: "rashifal",
+                uid: replyData.uid,
+                rashifals: rashifals
+            });
+        } else {
+            message.reply("Please select a valid number.");
+        }
+    }
+};
+
+async function createRashifalCanvas(sign, description, signImageUrl) {
+    await downloadFontIfNeeded(); // Ensure font is downloaded and registered
+
+    const canvas = createCanvas(600, 300);
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#0057b7';
+    ctx.font = 'bold 40px customFont';  
+    ctx.fillText(sign, 20, 60);  
+
+    ctx.fillStyle = '#000000';
+    ctx.font = '20px customFont'; 
+    const lines = splitDescription(ctx, description);
+    
+    lines.forEach((line, index) => {
+        ctx.fillText(line, 20, 120 + index * 30);  
+    });
+
+    const signImage = await loadImage(signImageUrl);
+    ctx.drawImage(signImage, 400, 50, 150, 150);  
+
+    return canvas;
+}
+
+function splitDescription(ctx, description) {
+    const words = description.split(' ');
+    const lines = [];
+    let currentLine = '';
+
+    for (const word of words) {
+        if (ctx.measureText(currentLine + word).width < 350) { 
+            currentLine += ` ${word}`;
+        } else {
+            lines.push(currentLine.trim());
+            currentLine = word;
+        }
+    }
+    lines.push(currentLine.trim());
+    return lines;
+}
+
+function getSignImageUrl(sign) {
+    const signImages = {
+        "मेष": "https://i.ibb.co/KFpJXPN/ic-sodiac-1.png",
+        "बृष": "https://i.ibb.co/LC2HP7b/ic-sodiac-2.png",
+        "मिथुन": "https://i.ibb.co/NK7540b/ic-sodiac-3.png", 
+        "कर्कट": "https://i.ibb.co/DRwKjmF/ic-sodiac-4.png", 
+        "सिंह": "https://i.ibb.co/zSk3KvD/ic-sodiac-5.png", 
+        "कन्या": "https://i.ibb.co/zrStJ3D/ic-sodiac-6.png", 
+        "तुला": "https://i.ibb.co/VJTv1pv/ic-sodiac-7.png", 
+        "बृश्चिक": "https://i.ibb.co/681DPCY/ic-sodiac-8.png", 
+        "धनु": "https://i.ibb.co/VLgQSbD/ic-sodiac-9.png", 
+        "मकर": "https://i.ibb.co/mNhMbfv/ic-sodiac-10.png", 
+        "कुम्भ": "https://i.ibb.co/f96J867/ic-sodiac-11.png", 
+        "मीन": "https://i.ibb.co/Lh3LjMC/ic-sodiac-12.png"
+    };
+    return signImages[sign] || "placeholder_image_url";
+}
