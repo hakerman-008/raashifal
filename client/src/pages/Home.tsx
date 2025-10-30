@@ -118,7 +118,12 @@ export default function Home() {
         </main>
 
         <footer className="relative z-10 py-8 text-center text-sm text-muted-foreground border-t border-white/10">
-          <p>© 2025 Rashifal. Cosmic guidance for your journey.</p>
+          <div className="space-y-2">
+            <p>© 2025 Rashifal. Cosmic guidance for your journey.</p>
+            <p className="text-xs">
+              Developed with ✨ by <span className="font-semibold cosmic-text-gradient">Kshitiz</span>
+            </p>
+          </div>
         </footer>
       </div>
     </div>
